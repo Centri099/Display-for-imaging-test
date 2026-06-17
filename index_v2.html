@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Imaging Target</title>
+<style>
+  :root{
+    --panel-bg: #111317;
+    --panel-bg-2: #181b20;
+    --panel-bg-3: #1e2227;
+    --ink: #e8e9ec;
+    --ink-dim: #8b8f98;
+    --line: #2a2d33;
+    --accent: #ff5a36;
+    --mono: 'SF Mono', 'Menlo', 'Consolas', monospace;
+    --sans: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  }
+
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body{
+    margin:0; padding:0; height:100%;
+    background: var(--panel-bg);
+    font-family: var(--sans);
+    color: var(--ink);
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+
+  /* ===== FULLSCREEN TARGET MODE ===== */
+  #target{
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 1000;
+    display: none;
+  }
+  #target.active{ display: block; }
+  #targetCanvas{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #exitHint{
+    position: absolute;
+    bottom: env(safe-area-inset-bottom, 24px);
+    left: 0; right: 0;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: rgba(255,255,255,0.35);
+    text-transform: uppercase;
+    pointer-events: none;
+    animation: fadeOut 2.5s ease forwards;
+    z-index: 2;
+  }
+  @keyframes fadeOut{
+    0%, 40%{ opacity: 1; }
+    100%{ opacity: 0; }
+  }
+
+  #readout{
+    position: absolute;
+    top: env(safe-area-inset-top, 20px);
+    left: 0; right: 0;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: rgba(255,255,255,0.4);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* ===== CONTROL PANEL ===== */
+  #panel{
+    min-height: 100vh;
+    padding: env(safe-area-inset-top, 20px) 20px calc(env(safe-area-inset-bottom, 20px) + 20px);
+    max-width: 480px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+
+  header{
+    padding-top: 18px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  header h1{
+    font-size: 17px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  header span{
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-dim);
+    letter-spacing: 0.04em;
+  }
+
+  /* mode switcher */
+  #modeSwitch{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--panel-bg-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .mode-btn{
+    border: none;
+    background: transparent;
+    color: var(--ink-dim);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 0;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .mode-btn.active{
+    background: var(--panel-bg-3);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  /* live preview swatch */
+  #preview{
+    height: 120px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    position: relative;
+    overflow: hidden;
+    background: #000;
+  }
+  #previewCanvas{
+    width: 100%; height: 100%;
+    display: block;
+  }
+  #previewLabel{
+    position: absolute;
+    bottom: 10px;
+    left: 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    color: rgba(255,255,255,0.55);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  }
+
+  .section-label{
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--ink-dim);
+    margin: 0 0 12px 2px;
+  }
+
+  /* preset color buttons */
+  #presets{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .preset-btn{
+    aspect-ratio: 1.4;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel-bg-2);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+  .preset-btn:active{ transform: scale(0.96); }
+  .preset-swatch{
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+
+  /* sliders */
+  #sliders, .ctrl-group{
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .slider-row{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .slider-top{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .slider-top .chan{
+    letter-spacing: 0.06em;
+    font-weight: 600;
+  }
+  .chan.r{ color: #ff6b5e; }
+  .chan.g{ color: #5eff8f; }
+  .chan.b{ color: #5e9fff; }
+  .slider-top .val{ color: var(--ink-dim); }
+
+  /* slider + numeric box paired row */
+  .slider-numeric-row{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-numeric-row input[type="range"]{ flex: 1; }
+  .numeric-box{
+    width: 64px;
+    flex-shrink: 0;
+    background: var(--panel-bg-2);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 13px;
+    text-align: center;
+    padding: 8px 0;
+  }
+  .numeric-box:focus{ outline: none; border-color: var(--accent); }
+  .unit-label{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+    width: 22px;
+    flex-shrink: 0;
+  }
+
+  input[type="range"]{
+    -webkit-appearance: none;
+    width: 100%;
+    height: 36px;
+    background: transparent;
+    margin: 0;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{
+    height: 8px;
+    border-radius: 4px;
+    background: var(--line);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance: none;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid rgba(0,0,0,0.2);
+    margin-top: -9px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  #rSlider::-webkit-slider-thumb{ background: #ff6b5e; }
+  #gSlider::-webkit-slider-thumb{ background: #5eff8f; }
+  #bSlider::-webkit-slider-thumb{ background: #5e9fff; }
+
+  /* hex input + go button */
+  #bottomRow{
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+  }
+  #hexInput{
+    flex: 1;
+    background: var(--panel-bg-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 15px;
+    padding: 0 14px;
+    letter-spacing: 0.03em;
+  }
+  #hexInput:focus{ outline: none; border-color: var(--accent); }
+
+  #goBtn{
+    flex-shrink: 0;
+    width: 130px;
+    border: none;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  #goBtn:active{ opacity: 0.8; }
+
+  /* shape select grid */
+  #shapeGrid{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .shape-btn{
+    aspect-ratio: 1.3;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel-bg-2);
+    color: var(--ink-dim);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    font-family: var(--sans);
+    font-size: 12px;
+  }
+  .shape-btn.active{
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--panel-bg-3);
+  }
+  .shape-btn svg{ width: 28px; height: 28px; }
+
+  /* text input */
+  #textInput{
+    width: 100%;
+    background: var(--panel-bg-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    padding: 12px 14px;
+    letter-spacing: 0.02em;
+  }
+  #textInput:focus{ outline: none; border-color: var(--accent); }
+
+  .hint-text{
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-dim);
+    line-height: 1.5;
+    margin: -4px 2px 0;
+  }
+
+  footer{
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-dim);
+    line-height: 1.6;
+    padding-top: 4px;
+  }
+
+  .hidden{ display: none !important; }
+</style>
+</head>
+<body>
+
+  <!-- FULLSCREEN TARGET -->
+  <div id="target">
+    <canvas id="targetCanvas"></canvas>
+    <div id="readout"></div>
+    <div id="exitHint">tap anywhere to exit</div>
+  </div>
+
+  <!-- CONTROL PANEL -->
+  <div id="panel">
+    <header>
+      <h1>Imaging Target</h1>
+      <span>100% BRIGHTNESS &middot; TRUE TONE OFF</span>
+    </header>
+
+    <div id="modeSwitch">
+      <button class="mode-btn active" data-mode="solid">Solid</button>
+      <button class="mode-btn" data-mode="shape">Shape</button>
+      <button class="mode-btn" data-mode="text">Text</button>
+    </div>
+
+    <div>
+      <div id="preview">
+        <canvas id="previewCanvas"></canvas>
+        <div id="previewLabel">rgb(255, 0, 0)</div>
+      </div>
+    </div>
+
+    <div>
+      <p class="section-label">Color</p>
+      <div id="presets">
+        <button class="preset-btn" data-rgb="255,0,0"><span class="preset-swatch" style="background:rgb(255,0,0)"></span>Red</button>
+        <button class="preset-btn" data-rgb="0,255,0"><span class="preset-swatch" style="background:rgb(0,255,0)"></span>Green</button>
+        <button class="preset-btn" data-rgb="0,0,255"><span class="preset-swatch" style="background:rgb(0,0,255)"></span>Blue</button>
+        <button class="preset-btn" data-rgb="255,255,255"><span class="preset-swatch" style="background:rgb(255,255,255)"></span>White</button>
+        <button class="preset-btn" data-rgb="0,0,0" id="blackPreset"><span class="preset-swatch" style="background:rgb(0,0,0);border-color:#444"></span>Black</button>
+        <button class="preset-btn" data-rgb="128,128,128"><span class="preset-swatch" style="background:rgb(128,128,128)"></span>Gray 50%</button>
+      </div>
+    </div>
+
+    <div>
+      <p class="section-label" id="rgbLabel">Custom (RGB)</p>
+      <div id="sliders">
+        <div class="slider-row">
+          <div class="slider-top"><span class="chan r">R</span><span class="val" id="rVal">255</span></div>
+          <input type="range" id="rSlider" min="0" max="255" value="255">
+        </div>
+        <div class="slider-row">
+          <div class="slider-top"><span class="chan g">G</span><span class="val" id="gVal">0</span></div>
+          <input type="range" id="gSlider" min="0" max="255" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-top"><span class="chan b">B</span><span class="val" id="bVal">0</span></div>
+          <input type="range" id="bSlider" min="0" max="255" value="0">
+        </div>
+      </div>
+    </div>
+
+    <div id="hexRow">
+      <p class="section-label">Hex</p>
+      <input type="text" id="hexInput" placeholder="#FF0000" maxlength="7">
+    </div>
+
+    <!-- SHAPE MODE CONTROLS -->
+    <div id="shapeControls" class="hidden">
+      <p class="section-label">Shape</p>
+      <div id="shapeGrid">
+        <button class="shape-btn active" data-shape="circle">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg>
+          Circle
+        </button>
+        <button class="shape-btn" data-shape="square">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="currentColor"/></svg>
+          Square
+        </button>
+        <button class="shape-btn" data-shape="triangle">
+          <svg viewBox="0 0 24 24"><polygon points="12,4 21,20 3,20" fill="currentColor"/></svg>
+          Triangle
+        </button>
+      </div>
+
+      <p class="section-label" style="margin-top:18px;">Size</p>
+      <div class="slider-numeric-row">
+        <input type="range" id="shapeSizeSlider" min="1" max="600" value="100">
+        <input type="number" id="shapeSizeBox" class="numeric-box" min="1" max="2000" value="100">
+        <span class="unit-label">px</span>
+      </div>
+      <p class="hint-text">1 px = 1 CSS pixel (≈3 device pixels on iPhone 15 Pro's 3x display). True single-hardware-pixel addressing isn't accessible from a web page.</p>
+    </div>
+
+    <!-- TEXT MODE CONTROLS -->
+    <div id="textControls" class="hidden">
+      <p class="section-label">Letters / Word</p>
+      <input type="text" id="textInput" placeholder="Type letters, e.g. ABC" maxlength="40">
+
+      <p class="section-label" style="margin-top:18px;">Font Size</p>
+      <div class="slider-numeric-row">
+        <input type="range" id="textSizeSlider" min="1" max="600" value="120">
+        <input type="number" id="textSizeBox" class="numeric-box" min="1" max="2000" value="120">
+        <span class="unit-label">px</span>
+      </div>
+      <p class="hint-text">Size sets font height in CSS pixels. Text is centered on screen; monospace font for predictable stroke width.</p>
+    </div>
+
+    <button id="goBtn" style="width:100%; margin-top:4px;">Go Fullscreen</button>
+
+    <footer>
+      Settings &rarr; Display &amp; Brightness<br>
+      Set brightness to 100% &middot; disable True Tone &amp; Night Shift
+    </footer>
+  </div>
+
+<script>
+  // ===== STATE =====
+  let mode = 'solid'; // solid | shape | text
+  let color = {r: 255, g: 0, b: 0};
+  let shape = 'circle';
+  let shapeSize = 100;
+  let textValue = 'ABC';
+  let textSize = 120;
+
+  // ===== ELEMENTS =====
+  const rSlider = document.getElementById('rSlider');
+  const gSlider = document.getElementById('gSlider');
+  const bSlider = document.getElementById('bSlider');
+  const rVal = document.getElementById('rVal');
+  const gVal = document.getElementById('gVal');
+  const bVal = document.getElementById('bVal');
+  const hexInput = document.getElementById('hexInput');
+  const goBtn = document.getElementById('goBtn');
+  const target = document.getElementById('target');
+  const readout = document.getElementById('readout');
+  const targetCanvas = document.getElementById('targetCanvas');
+  const previewCanvas = document.getElementById('previewCanvas');
+  const previewLabel = document.getElementById('previewLabel');
+  const rgbLabel = document.getElementById('rgbLabel');
+
+  const shapeControls = document.getElementById('shapeControls');
+  const textControls = document.getElementById('textControls');
+  const shapeSizeSlider = document.getElementById('shapeSizeSlider');
+  const shapeSizeBox = document.getElementById('shapeSizeBox');
+  const textInputEl = document.getElementById('textInput');
+  const textSizeSlider = document.getElementById('textSizeSlider');
+  const textSizeBox = document.getElementById('textSizeBox');
+
+  textInputEl.value = textValue;
+
+  function toHex(r,g,b){
+    return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('').toUpperCase();
+  }
+
+  // ===== MODE SWITCHING =====
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+      shapeControls.classList.toggle('hidden', mode !== 'shape');
+      textControls.classList.toggle('hidden', mode !== 'text');
+      rgbLabel.textContent = (mode === 'solid') ? 'Custom (RGB)' : 'Foreground Color (RGB)';
+      renderPreview();
+    });
+  });
+
+  // ===== COLOR CONTROLS =====
+  function updateColor(r,g,b, fromSliders){
+    color = {r,g,b};
+    if(!fromSliders){
+      rSlider.value = r; gSlider.value = g; bSlider.value = b;
+    }
+    rVal.textContent = r; gVal.textContent = g; bVal.textContent = b;
+    hexInput.value = toHex(r,g,b);
+    renderPreview();
+  }
+
+  [rSlider, gSlider, bSlider].forEach(s => s.addEventListener('input', () => {
+    updateColor(parseInt(rSlider.value), parseInt(gSlider.value), parseInt(bSlider.value), true);
+  }));
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [r,g,b] = btn.dataset.rgb.split(',').map(Number);
+      updateColor(r,g,b,false);
+    });
+  });
+
+  hexInput.addEventListener('change', () => {
+    let h = hexInput.value.trim().replace('#','');
+    if(h.length === 3){ h = h.split('').map(c=>c+c).join(''); }
+    if(!/^[0-9a-fA-F]{6}$/.test(h)){ hexInput.value = toHex(color.r,color.g,color.b); return; }
+    updateColor(parseInt(h.substring(0,2),16), parseInt(h.substring(2,4),16), parseInt(h.substring(4,6),16), false);
+  });
+
+  // ===== SHAPE CONTROLS =====
+  document.querySelectorAll('.shape-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      shape = btn.dataset.shape;
+      document.querySelectorAll('.shape-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderPreview();
+    });
+  });
+
+  function syncShapeSize(val, fromSlider){
+    val = Math.max(1, Math.min(2000, Math.round(val)));
+    shapeSize = val;
+    if(fromSlider){ shapeSizeBox.value = val; if(val<=600) shapeSizeSlider.value = val; }
+    else{ shapeSizeBox.value = val; shapeSizeSlider.value = Math.min(val,600); }
+    renderPreview();
+  }
+  shapeSizeSlider.addEventListener('input', () => syncShapeSize(shapeSizeSlider.value, true));
+  shapeSizeBox.addEventListener('input', () => syncShapeSize(shapeSizeBox.value || 1, false));
+
+  // ===== TEXT CONTROLS =====
+  textInputEl.addEventListener('input', () => {
+    textValue = textInputEl.value;
+    renderPreview();
+  });
+
+  function syncTextSize(val, fromSlider){
+    val = Math.max(1, Math.min(2000, Math.round(val)));
+    textSize = val;
+    if(fromSlider){ textSizeBox.value = val; if(val<=600) textSizeSlider.value = val; }
+    else{ textSizeBox.value = val; textSizeSlider.value = Math.min(val,600); }
+    renderPreview();
+  }
+  textSizeSlider.addEventListener('input', () => syncTextSize(textSizeSlider.value, true));
+  textSizeBox.addEventListener('input', () => syncTextSize(textSizeBox.value || 1, false));
+
+  // ===== DRAWING =====
+  function drawScene(canvas, isFullscreen){
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth;
+    const cssH = canvas.clientHeight;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    // background
+    ctx.fillStyle = (mode === 'solid') ? `rgb(${color.r},${color.g},${color.b})` : '#000000';
+    ctx.fillRect(0,0,cssW,cssH);
+
+    if(mode === 'solid') return;
+
+    const fg = `rgb(${color.r},${color.g},${color.b})`;
+    const cx = cssW/2, cy = cssH/2;
+
+    if(mode === 'shape'){
+      // scale shape size proportionally when drawn small in the preview box
+      const scale = isFullscreen ? 1 : Math.min(cssW, cssH) / Math.max(window.innerWidth || cssW, 1) * 1;
+      const s = isFullscreen ? shapeSize : shapeSize * (cssH / (window.innerHeight || cssH));
+      ctx.fillStyle = fg;
+      if(shape === 'circle'){
+        ctx.beginPath();
+        ctx.arc(cx, cy, s/2, 0, Math.PI*2);
+        ctx.fill();
+      } else if(shape === 'square'){
+        ctx.fillRect(cx - s/2, cy - s/2, s, s);
+      } else if(shape === 'triangle'){
+        const h = s * (Math.sqrt(3)/2);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - h/2);
+        ctx.lineTo(cx + s/2, cy + h/2);
+        ctx.lineTo(cx - s/2, cy + h/2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    if(mode === 'text'){
+      const fontPx = isFullscreen ? textSize : textSize * (cssH / (window.innerHeight || cssH));
+      ctx.fillStyle = fg;
+      ctx.font = `700 ${fontPx}px 'SF Mono', Menlo, Consolas, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(textValue || '', cx, cy);
+    }
+  }
+
+  function renderPreview(){
+    drawScene(previewCanvas, false);
+    if(mode === 'solid'){
+      previewLabel.textContent = `rgb(${color.r}, ${color.g}, ${color.b})`;
+      previewLabel.style.display = 'block';
+    } else {
+      previewLabel.style.display = 'none';
+    }
+  }
+
+  function renderFullscreen(){
+    drawScene(targetCanvas, true);
+  }
+
+  // ===== FULLSCREEN ENTER/EXIT =====
+  function enterFullscreen(){
+    target.classList.add('active');
+    requestAnimationFrame(renderFullscreen);
+
+    let label;
+    if(mode === 'solid'){
+      label = `${toHex(color.r,color.g,color.b)}  ·  rgb(${color.r}, ${color.g}, ${color.b})`;
+    } else if(mode === 'shape'){
+      label = `${shape.toUpperCase()}  ·  ${shapeSize}px  ·  ${toHex(color.r,color.g,color.b)}`;
+    } else {
+      label = `"${textValue}"  ·  ${textSize}px  ·  ${toHex(color.r,color.g,color.b)}`;
+    }
+    readout.textContent = label;
+
+    if(document.documentElement.requestFullscreen){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    const hint = document.getElementById('exitHint');
+    hint.style.animation = 'none';
+    requestAnimationFrame(() => { hint.style.animation = ''; });
+  }
+
+  function exitFullscreen(){
+    target.classList.remove('active');
+    if(document.fullscreenElement && document.exitFullscreen){
+      document.exitFullscreen().catch(()=>{});
+    }
+  }
+
+  goBtn.addEventListener('click', enterFullscreen);
+  target.addEventListener('click', exitFullscreen);
+  window.addEventListener('resize', () => { if(target.classList.contains('active')) renderFullscreen(); });
+
+  // init
+  updateColor(255,0,0,false);
+  renderPreview();
+</script>
+</body>
+</html>
